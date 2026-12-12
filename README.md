@@ -50,6 +50,22 @@ Any service that builds a `Dockerfile` from a GitHub repository will do.
 
 Optional: attach a small disk at `/data` so documents and results survive a restart.
 
+### On Fly.io
+
+A `fly.toml` is included. It runs one small machine with a 1 GB disk at `/data`.
+
+1. If the name `pm-tests-probe` is taken, change `app` and `PUBLIC_URL` in `fly.toml` to match your own name.
+2. Either launch the repository from the Fly dashboard's GitHub option, or from a computer with the Fly command line:
+
+   ```bash
+   fly launch --copy-config --ha=false
+   ```
+
+3. Later changes deploy with `fly deploy --ha=false`.
+4. Open `https://<app>.fly.dev`. The server address for chat apps is that plus `/mcp`.
+
+`--ha=false` asks for a single machine. The harness must not run as two, because each would hold its own copy of the documents.
+
 ### Settings
 
 | Variable | Default | Meaning |
