@@ -1,0 +1,175 @@
+/* One stylesheet for the website and the embedded views. Inside a chat app the
+   host's own colours and fonts are used where it provides them. */
+:root {
+  color-scheme: light dark;
+  --p-bg: #ffffff;
+  --p-bg-soft: #f5f4f0;
+  --p-fg: #1f1e1b;
+  --p-muted: #6b6a65;
+  --p-line: #dddbd3;
+  --p-accent: #2f5d8a;
+  --p-on-accent: #ffffff;
+  --p-danger-bg: #fbe3e0;
+  --p-danger-fg: #8c2a1e;
+  --p-ok-bg: #dff2e1;
+  --p-ok-fg: #1e6a2e;
+  --p-warn-bg: #fdf0cf;
+  --p-select: #cfe0f1;
+  --bg: var(--color-background-primary, var(--p-bg));
+  --bg-soft: var(--color-background-secondary, var(--p-bg-soft));
+  --fg: var(--color-text-primary, var(--p-fg));
+  --muted: var(--color-text-secondary, var(--p-muted));
+  --line: var(--color-border-primary, var(--p-line));
+  --accent: var(--p-accent);
+  --on-accent: var(--p-on-accent);
+  --danger-bg: var(--p-danger-bg);
+  --danger-fg: var(--p-danger-fg);
+  --ok-bg: var(--p-ok-bg);
+  --ok-fg: var(--p-ok-fg);
+  --warn-bg: var(--p-warn-bg);
+  --select: var(--p-select);
+  --sans: var(--font-sans, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif);
+  --serif: Georgia, "Iowan Old Style", "Times New Roman", serif;
+  --mono: var(--font-mono, ui-monospace, "SF Mono", Menlo, Consolas, monospace);
+  --radius: var(--border-radius-md, 8px);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --p-bg: #1c1c1a;
+    --p-bg-soft: #262624;
+    --p-fg: #ecebe6;
+    --p-muted: #a3a29b;
+    --p-line: #3b3a37;
+    --p-accent: #8ab4dd;
+    --p-on-accent: #10202f;
+    --p-danger-bg: #4a2622;
+    --p-danger-fg: #f0a59a;
+    --p-ok-bg: #1f3d26;
+    --p-ok-fg: #9bd8a6;
+    --p-warn-bg: #453a17;
+    --p-select: #34506b;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --p-bg: #1c1c1a;
+  --p-bg-soft: #262624;
+  --p-fg: #ecebe6;
+  --p-muted: #a3a29b;
+  --p-line: #3b3a37;
+  --p-accent: #8ab4dd;
+  --p-on-accent: #10202f;
+  --p-danger-bg: #4a2622;
+  --p-danger-fg: #f0a59a;
+  --p-ok-bg: #1f3d26;
+  --p-ok-fg: #9bd8a6;
+  --p-warn-bg: #453a17;
+  --p-select: #34506b;
+}
+:root[data-theme="light"] { color-scheme: light; }
+
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--sans);
+  font-size: 15px;
+  line-height: 1.45;
+  -webkit-text-size-adjust: 100%;
+}
+button {
+  font: inherit;
+  color: var(--fg);
+  background: var(--bg-soft);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 6px 12px;
+  min-height: 36px;
+  cursor: pointer;
+}
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+button.quiet { background: transparent; }
+button:disabled { opacity: 0.5; cursor: default; }
+a { color: var(--accent); }
+
+/* ---- the editor ---- */
+.studio { display: flex; flex-direction: column; min-height: 0; }
+.studio.fill { height: 100vh; height: 100dvh; }
+.toolbar {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--bg);
+}
+.doc-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 60vw; }
+.spacer { flex: 1; }
+.pill { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--bg-soft); color: var(--muted); white-space: nowrap; }
+.pill[data-status="saved"] { background: var(--ok-bg); color: var(--ok-fg); }
+.pill[data-status="unsaved"], .pill[data-status="saving"] { background: var(--warn-bg); color: var(--fg); }
+.pill[data-status="offline"], .pill[data-status="conflict"], .pill[data-status="error"] { background: var(--danger-bg); color: var(--danger-fg); }
+
+.banner {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--bg-soft); font-size: 14px;
+}
+.banner.conflict, .banner.warn { background: var(--warn-bg); }
+.banner span { flex: 1 1 220px; }
+.other-version {
+  flex-basis: 100%; max-height: 220px; overflow: auto; white-space: pre-wrap; margin: 4px 0 0;
+  padding: 8px; background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius); font-family: var(--serif);
+}
+
+.editor-host { flex: 1 1 auto; min-height: 0; overflow: auto; }
+.studio.inline .editor-host { max-height: 420px; }
+.cm-editor { height: 100%; background: var(--bg); color: var(--fg); }
+.cm-editor.cm-focused { outline: none; }
+.cm-scroller { font-family: var(--serif) !important; font-size: 17px; line-height: 1.6; }
+.cm-content { padding: 16px 0 40vh !important; max-width: 720px; margin: 0 auto; caret-color: var(--fg); }
+.studio.inline .cm-content { padding-bottom: 24px !important; }
+.cm-line { padding: 0 16px !important; }
+.cm-cursor { border-left-color: var(--fg) !important; }
+.cm-selectionBackground { background: var(--select) !important; }
+.cm-proposed-del { background: var(--danger-bg); color: var(--danger-fg); text-decoration: line-through; }
+.cm-proposed-ins { background: var(--ok-bg); color: var(--ok-fg); border-radius: 3px; padding: 0 2px; margin-left: 2px; }
+
+/* ---- proposals ---- */
+.proposals:empty, .stats-line:empty { display: none; }
+.proposals { border-top: 1px solid var(--line); background: var(--bg-soft); max-height: 45vh; max-height: 45dvh; overflow: auto; padding: 8px 12px; }
+.proposals-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.proposal { background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; margin-bottom: 8px; }
+.rationale { margin: 0 0 6px; font-weight: 600; }
+.edit { margin: 6px 0; }
+.edit-text { margin: 0; font-family: var(--serif); font-size: 16px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.edit-reason, .proposal-note, .origin { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+del { background: var(--danger-bg); color: var(--danger-fg); }
+ins { background: var(--ok-bg); color: var(--ok-fg); text-decoration: none; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.stats-line { padding: 4px 12px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); }
+
+/* ---- probe details (embedded view) ---- */
+.details { border-top: 1px solid var(--line); padding: 8px 12px; font-size: 13px; background: var(--bg-soft); }
+.details table { border-collapse: collapse; width: 100%; }
+.details td { padding: 2px 8px 2px 0; vertical-align: top; overflow-wrap: anywhere; }
+.details td:first-child { color: var(--muted); white-space: nowrap; }
+.yes { color: var(--ok-fg); } .no { color: var(--danger-fg); }
+
+/* ---- review card ---- */
+.card { padding: 12px 14px; }
+.card h2 { font-size: 15px; margin: 0 0 6px; }
+.card .state { font-weight: 600; margin: 10px 0 0; }
+
+/* ---- website ---- */
+.page { max-width: 760px; margin: 0 auto; padding: 16px; }
+.page h1 { font-size: 22px; margin: 8px 0 4px; }
+.page h2 { font-size: 16px; margin: 24px 0 8px; }
+.lede { color: var(--muted); margin: 0 0 16px; }
+.doc-list { list-style: none; padding: 0; margin: 0; }
+.doc-list li { border: 1px solid var(--line); border-radius: var(--radius); margin-bottom: 8px; }
+.doc-list a { display: flex; justify-content: space-between; gap: 12px; padding: 12px 14px; text-decoration: none; color: var(--fg); }
+.doc-list small { color: var(--muted); white-space: nowrap; }
+.badge { background: var(--warn-bg); border-radius: 999px; padding: 0 8px; font-size: 12px; margin-left: 6px; }
+.kv { width: 100%; border-collapse: collapse; font-size: 14px; }
+.kv td, .kv th { border-bottom: 1px solid var(--line); padding: 6px 8px 6px 0; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.kv th { color: var(--muted); font-weight: 500; }
+code, .code { font-family: var(--mono); font-size: 13px; background: var(--bg-soft); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+.tip { background: var(--bg-soft); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; margin: 12px 0; font-size: 14px; }
+pre.json { background: var(--bg-soft); padding: 10px; border-radius: var(--radius); overflow: auto; font-size: 12px; max-height: 320px; }

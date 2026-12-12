@@ -1,0 +1,21 @@
+{
+  "name": "author-studio-probe-web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Front end for the Author Studio probe harness: one editor, used by the website and embedded in chat apps.",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "@codemirror/commands": "^6.0.0",
+    "@codemirror/lang-markdown": "^6.0.0",
+    "@codemirror/language": "^6.0.0",
+    "@codemirror/state": "^6.0.0",
+    "@codemirror/view": "^6.0.0",
+    "@modelcontextprotocol/ext-apps": "^2.1.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
+  }
+}
