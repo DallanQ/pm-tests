@@ -1,23 +1,27 @@
 # Fly.io settings for the probe harness.
 #
-# Two things to change if you rename the app:
-#   1. `app` below. Fly app names are unique across all of Fly.
-#   2. PUBLIC_URL under [env], which must be https://<app>.fly.dev
+# Three things must agree, or the deploy times out or links point at the wrong place:
+#   1. `app` below is the Fly app's own name. Launched from the Fly dashboard, Fly uses
+#      this file as it is only when the names match; otherwise it writes its own.
+#   2. PUBLIC_URL under [env] is https://<app>.fly.dev
+#   3. PORT under [env] and internal_port under [http_service] are the same number.
+#      8080 is the port the Fly dashboard assumes, so it is used here.
 
-app = "pm-tests-probe"
-primary_region = "ord"
+app = "pm-tests"
+# The region the app and its disk were created in.
+primary_region = "iad"
 
 [build]
   dockerfile = "Dockerfile"
 
 [env]
-  PORT = "8000"
+  PORT = "8080"
   DATA_DIR = "/data"
-  PUBLIC_URL = "https://pm-tests-probe.fly.dev"
+  PUBLIC_URL = "https://pm-tests.fly.dev"
   AUTH_MODE = "none"
 
 [http_service]
-  internal_port = 8000
+  internal_port = 8080
   force_https = true
   # Kept running so the first call of a probe is not slowed by a cold start.
   # Stop or delete the app when the probes are done.

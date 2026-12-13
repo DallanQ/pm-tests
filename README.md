@@ -64,7 +64,7 @@ Optional: attach a small disk at `/data` so documents and results survive a rest
 
 A `fly.toml` is included. It runs one small machine with a 1 GB disk at `/data`.
 
-1. If the name `pm-tests-probe` is taken, change `app` and `PUBLIC_URL` in `fly.toml` to match your own name.
+1. `fly.toml` is set for an app named `pm-tests`. For any other name, change `app` and `PUBLIC_URL` in `fly.toml` to match it before you launch. Launched from the Fly dashboard with a name that does not match, Fly writes its own settings with a different port, and the deploy times out.
 2. Either launch the repository from the Fly dashboard's GitHub option, or from a computer with the Fly command line:
 
    ```bash

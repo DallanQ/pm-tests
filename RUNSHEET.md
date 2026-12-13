@@ -149,7 +149,7 @@ Change these under `[env]` in `fly.toml`, then run `fly deploy --ha=false`.
 | --- | --- |
 | `AUTH_MODE` | `oauth` |
 | `OAUTH_ISSUER` | The sign-in service's address, given per service below |
-| `OAUTH_AUDIENCE` | Leave empty for the first pass. For the second pass, set it to `PUBLIC_URL` plus `/mcp`, for example `https://pm-tests-probe.fly.dev/mcp` |
+| `OAUTH_AUDIENCE` | Leave empty for the first pass. For the second pass, set it to `PUBLIC_URL` plus `/mcp`, for example `https://pm-tests.fly.dev/mcp` |
 | `OAUTH_SCOPES` | Empty, unless the service's notes say otherwise |
 
 Run each service in two passes:
