@@ -30,7 +30,7 @@ from mcp_types import CallToolResult, TextContent, ToolAnnotations
 
 from .auth import JwtVerifier
 from .config import Settings
-from .patches import PatchError
+from .patches import PatchError, style_note
 from .stats import Stats, current_caller
 from .store import Store, StoreError
 
@@ -180,20 +180,27 @@ def build_mcp(settings: Settings, store: Store, stats: Stats) -> tuple[MCPServer
             except PatchError as err:
                 info["ok"] = False
                 info["error"] = err.code
-                stats.record_patch(err.code)
+                stats.record_patch(f"{store.match_mode}/{err.code}")
                 return _error(err)
             except StoreError as err:
                 info["ok"] = False
                 info["error"] = err.code
                 return _error(err)
-            for _ in proposal["edits"]:
-                stats.record_patch("matched")
+            tolerant = 0
+            for edit in proposal["edits"]:
+                tolerant += edit.get("match") == "tolerant"
+                stats.record_patch(f"{store.match_mode}/" + ("matched_tolerant" if edit.get("match") == "tolerant" else "matched"))
             n = len(proposal["edits"])
             text = (
                 f"Proposal {proposal['id']} recorded for {proposal['document_name']}: {n} edit{'s' if n != 1 else ''}, "
                 "waiting for the author. The document has not changed. Tell the author they can accept or reject it "
                 "on the card or in the editor."
             )
+            if tolerant:
+                text += (
+                    f" Note: {tolerant} of your quoted passages differed from the document in quotes, dashes or spacing. "
+                    "They were matched anyway, and the characters you did not change were kept as the document has them."
+                )
             return _result(text, {"view": "review", "proposal": proposal, "site_url": settings.public_url})
 
     auth_kwargs: dict[str, Any] = {}
@@ -238,10 +245,11 @@ def build_mcp(settings: Settings, store: Store, stats: Stats) -> tuple[MCPServer
             except StoreError as err:
                 info["ok"] = False
                 return _error(err)
-            header = f"{doc['name']} (id {doc['id']}, revision {doc['revision']})\n\n"
+            note = style_note(doc["content"])
+            header = f"{doc['name']} (id {doc['id']}, revision {doc['revision']})\n" + (note + "\n" if note else "") + "\n"
             return _result(
                 header + doc["content"],
-                {"id": doc["id"], "name": doc["name"], "revision": doc["revision"], "content": doc["content"]},
+                {"id": doc["id"], "name": doc["name"], "revision": doc["revision"], "style_note": note, "content": doc["content"]},
             )
 
     @mcp.tool(title="Check a proposal", annotations=read_only,

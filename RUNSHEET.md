@@ -179,4 +179,8 @@ In each chat app, ask for ten small edits to the lighthouse chapter, one request
 - *Change 9 p.m. to nine o'clock.*
 - *Replace the dash after "salt" with a comma.*
 
-**Record:** the **Exact-text matching** table on `/stats`. It counts clean matches, near misses and other refusals, and gives the miss rate. Note also whether the AI recovered on its second try.
+Do this twice in each chat app: once in tolerant mode and once in strict mode. Switch modes on `/stats`, and reset the sample documents in between.
+
+**Record:** the **Matching quoted text** tables on `/stats`, one per mode. Each counts exact matches, tolerant matches and refusals, and gives the share refused. In strict mode, note also whether the AI recovered on its second try, and how long the retry took.
+
+**What it decides:** tolerant matching is the chosen design. A large gap between the two refusal rates confirms it. A small gap would mean strict matching is enough, which is simpler.

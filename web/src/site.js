@@ -150,6 +150,7 @@ async function homePage() {
       el("tr", {}, el("th", { text: "Server address" }), el("td", {}, el("code", { text: mcpUrl }))),
       el("tr", {}, el("th", { text: "Sign-in" }), el("td", { text: config.auth_mode === "oauth" ? "Required (OAuth)" : "None: this server is open, with sample text only" })),
       el("tr", {}, el("th", { text: "Editor refresh" }), el("td", { text: `every ${config.poll_seconds} seconds, slower when idle` })),
+      el("tr", {}, el("th", { text: "Matching quoted text" }), el("td", { text: `${config.match_mode} (switch it on the results page)` })),
     ),
     el("p", {}, "Add that address as a custom connector in Claude, or as a custom MCP server in ChatGPT, then ask: ", el("em", { text: "open the lighthouse chapter in the editor." })),
     el("h2", { text: "Probe results" }),
@@ -226,18 +227,38 @@ async function statsPage() {
     page.append(el("p", { text: "No calls yet." }));
   }
 
-  page.append(el("h2", { text: "Exact-text matching" }));
-  const outcomes = Object.entries(data.patch_outcomes);
+  page.append(el("h2", { text: "Matching quoted text" }));
+  const config = await api("GET", "/api/config");
+  const other = config.match_mode === "tolerant" ? "strict" : "tolerant";
   page.append(
-    outcomes.length
-      ? el(
-          "table",
-          { class: "kv" },
-          ...outcomes.map(([k, v]) => el("tr", {}, el("th", { text: k }), el("td", { text: v }))),
-          el("tr", {}, el("th", { text: "Miss rate" }), el("td", { text: data.patch_miss_rate === null ? "" : `${Math.round(data.patch_miss_rate * 100)}%` })),
-        )
-      : el("p", { text: "No proposals yet." }),
+    el(
+      "div",
+      { class: "tip" },
+      el("p", { style: "margin:0 0 8px" },
+        el("strong", { text: `Current mode: ${config.match_mode}. ` }),
+        config.match_mode === "tolerant"
+          ? "Differences in quotes, dashes and spacing are allowed when finding a passage; only what the AI changed is applied."
+          : "The AI's quoted text must match the document character for character.",
+      ),
+      el("button", {
+        type: "button", text: `Switch to ${other}`,
+        onclick: async () => { await api("POST", "/api/settings", { match_mode: other }); statsPage(); },
+      }),
+    ),
   );
+  const modes = Object.entries(data.patch_by_mode || {});
+  if (!modes.length) page.append(el("p", { text: "No proposals yet." }));
+  for (const [mode, row] of modes) {
+    page.append(
+      el(
+        "table",
+        { class: "kv", style: "margin-bottom:12px" },
+        el("tr", {}, el("th", { text: `${mode} mode` }), el("th", { text: "Edits" })),
+        ...Object.entries(row.outcomes).map(([k, v]) => el("tr", {}, el("td", { text: k.replace(/_/g, " ") }), el("td", { text: v }))),
+        el("tr", {}, el("td", { text: "refused (miss rate)" }), el("td", { text: `${row.misses} of ${row.total} (${Math.round((row.miss_rate || 0) * 100)}%)` })),
+      ),
+    );
+  }
 
   page.append(el("h2", { text: "Reports from the editor and review card" }));
   const reports = [...data.client_reports].reverse();

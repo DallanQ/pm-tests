@@ -23,8 +23,17 @@ It follows the decisions in the decision log:
 
 - Only the standard MCP Apps metadata is used. Nothing is specific to one chat app.
 - The AI proposes; only the author accepts. No tool visible to the AI can apply a change.
-- The AI quotes exact text. The server finds the position, refuses ambiguous or missing text, and never applies a fuzzy match. A near miss returns the exact text to retry with.
+- The AI quotes the text it wants changed. The server finds the position and refuses ambiguous or missing text. See "Matching quoted text" below.
 - The website and the chat apps call the same functions in `harness/store.py`.
+
+### Matching quoted text
+
+An AI often quotes a passage with plain quotes, hyphens and spaces where the document has curly quotes, long dashes, non-breaking spaces or line wraps. The harness has two modes, switched on the `/stats` page:
+
+- **Tolerant (the default).** If there is no exact match, the passage is found while treating a short, fixed list of things as the same: quote styles, dash types, kinds of space including line wraps, an ellipsis character versus three dots, and accents written as one character or two. It must match in exactly one place. Only what the AI changed is then applied: the unchanged start and end of the passage stay exactly as the document has them.
+- **Strict.** The quoted text must match character for character. A near miss is refused, and the refusal carries the exact text to retry with.
+
+In both modes an exact match always wins, anything outside the list is refused, and the author sees the real before and after in red and green before anything is applied. When the AI reads a document it is also told which quote and dash style the document uses, so new text arrives in matching style.
 
 ### Tools
 
@@ -75,6 +84,7 @@ A `fly.toml` is included. It runs one small machine with a 1 GB disk at `/data`.
 | `OAUTH_ISSUER` | empty | The sign-in service's address. Required when `AUTH_MODE=oauth`. |
 | `OAUTH_AUDIENCE` | empty | If set, tokens must be issued for this audience. Usually `PUBLIC_URL` plus `/mcp`. |
 | `OAUTH_SCOPES` | empty | Space-separated scopes a token must carry. |
+| `MATCH_MODE` | `tolerant` | Starting mode for matching quoted text: `tolerant` or `strict`. Can be switched on the `/stats` page. |
 | `POLL_SECONDS` | `4` | How often an open editor checks for changes. It slows to a third of that rate after two idle minutes. |
 | `DATA_DIR` | `data` (`/data` in Docker) | Where state and results are written. |
 | `PORT` | `8000` | Port to listen on. Most hosting services set this. |
@@ -127,7 +137,7 @@ pytest tests/test_embedded.py
 
 | File | What it checks |
 | --- | --- |
-| `test_patches.py` | Exact-text edits: near misses on curly quotes, non-breaking spaces and dashes; ambiguity; overlap; emoji and accents. |
+| `test_patches.py` | Matching quoted text in both modes: curly quotes, non-breaking spaces, dashes, line wraps, ellipses and accents; ambiguity; overlap; emoji. Includes a check over hundreds of passages that tolerant mode never alters text outside the change. |
 | `test_protocol.py` | The core loop over real HTTP: read, propose, accept, see it on the website. Stale revisions and conflicts. |
 | `test_auth.py` | Sign-in mode against a stand-in sign-in service: refusals, discovery, a valid token. |
 | `test_browser.py` | The website in a phone-sized browser: saving, proposals in place, text typed offline, conflicts. |

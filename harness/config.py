@@ -20,6 +20,7 @@ class Settings:
     oauth_scopes: tuple[str, ...] = ()
     data_dir: str = "data"
     poll_seconds: float = 4.0
+    match_mode: str = "tolerant"  # "tolerant" or "strict"; can be switched on the results page
     version: str = "0.1.0"
     extra_allowed_hosts: tuple[str, ...] = field(default_factory=tuple)
 
@@ -36,6 +37,9 @@ def load_settings() -> Settings:
     auth_mode = os.environ.get("AUTH_MODE", "none").strip().lower()
     if auth_mode not in {"none", "oauth"}:
         raise ValueError("AUTH_MODE must be 'none' or 'oauth'")
+    match_mode = os.environ.get("MATCH_MODE", "tolerant").strip().lower()
+    if match_mode not in {"tolerant", "strict"}:
+        raise ValueError("MATCH_MODE must be 'tolerant' or 'strict'")
     public_url = _clean_url(os.environ.get("PUBLIC_URL", ""))
     issuer = _clean_url(os.environ.get("OAUTH_ISSUER", ""))
     if auth_mode == "oauth":
@@ -51,5 +55,6 @@ def load_settings() -> Settings:
         oauth_scopes=tuple(s for s in os.environ.get("OAUTH_SCOPES", "").split() if s),
         data_dir=os.environ.get("DATA_DIR", "data"),
         poll_seconds=float(os.environ.get("POLL_SECONDS", "4")),
+        match_mode=match_mode,
         extra_allowed_hosts=tuple(h.strip() for h in os.environ.get("ALLOWED_HOSTS", "").split(",") if h.strip()),
     )

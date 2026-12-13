@@ -41,11 +41,12 @@ def _hash(content: str) -> str:
 
 
 class Store:
-    def __init__(self, data_dir: str):
+    def __init__(self, data_dir: str, match_mode: str = "tolerant"):
         self._lock = threading.RLock()
         self._path = os.path.join(data_dir, "state.json")
         self._documents: dict[str, dict[str, Any]] = {}
         self._proposals: dict[str, dict[str, Any]] = {}
+        self._match_mode = match_mode
         if not self._load():
             self.reset()
 
@@ -59,6 +60,8 @@ class Store:
             return False
         self._documents = saved.get("documents", {})
         self._proposals = saved.get("proposals", {})
+        if saved.get("match_mode") in {"tolerant", "strict"}:
+            self._match_mode = saved["match_mode"]
         return bool(self._documents)
 
     def _save(self) -> None:
@@ -66,10 +69,23 @@ class Store:
             os.makedirs(os.path.dirname(self._path) or ".", exist_ok=True)
             tmp = self._path + ".tmp"
             with open(tmp, "w", encoding="utf-8") as fh:
-                json.dump({"documents": self._documents, "proposals": self._proposals}, fh)
+                json.dump(
+                    {"documents": self._documents, "proposals": self._proposals, "match_mode": self._match_mode}, fh
+                )
             os.replace(tmp, self._path)
         except OSError:
             pass
+
+    @property
+    def match_mode(self) -> str:
+        return self._match_mode
+
+    def set_match_mode(self, mode: str) -> None:
+        if mode not in {"tolerant", "strict"}:
+            raise StoreError("bad_match_mode", "match_mode must be 'tolerant' or 'strict'.")
+        with self._lock:
+            self._match_mode = mode
+            self._save()
 
     def reset(self) -> None:
         """Put the sample documents back and clear every proposal."""
@@ -191,7 +207,7 @@ class Store:
         return {k: p[k] for k in (
             "id", "document_id", "document_name", "base_revision", "rationale", "edits",
             "status", "created_at", "decided_at", "applied_revision", "origin", "note",
-        )}
+        )} | {"match_mode": p.get("match_mode", "strict")}
 
     def create_proposal(
         self,
@@ -210,7 +226,7 @@ class Store:
                     "The document has changed since the revision you read. Read it again, then propose.",
                     {"your_revision": base_revision, "current_revision": doc["revision"]},
                 )
-            resolved = resolve_edits(doc["content"], edits)  # raises PatchError
+            resolved = resolve_edits(doc["content"], edits, mode=self._match_mode)  # raises PatchError
             proposal = {
                 "id": "prop_" + secrets.token_hex(5),
                 "document_id": document_id,
@@ -224,6 +240,7 @@ class Store:
                 "applied_revision": None,
                 "origin": origin,
                 "note": "",
+                "match_mode": self._match_mode,
             }
             self._proposals[proposal["id"]] = proposal
             self._save()

@@ -28,7 +28,7 @@ log = logging.getLogger("harness")
 STATIC = Path(__file__).parent / "static"
 
 settings = load_settings()
-store = Store(settings.data_dir)
+store = Store(settings.data_dir, settings.match_mode)
 stats = Stats(settings.data_dir)
 mcp, mcp_app, hidden_tokens = build_mcp(settings, store, stats)
 
@@ -115,7 +115,20 @@ async def api_config() -> dict[str, Any]:
         "public_url": settings.public_url,
         "mcp_url": settings.mcp_url,
         "poll_seconds": settings.poll_seconds,
+        "match_mode": store.match_mode,
     }
+
+
+class SettingsBody(BaseModel):
+    match_mode: str
+
+
+@app.post("/api/settings")
+async def api_settings(body: SettingsBody) -> dict[str, Any]:
+    """Switch between strict and tolerant matching without redeploying."""
+    store.set_match_mode(body.match_mode)
+    stats.record("settings", match_mode=body.match_mode)
+    return {"match_mode": store.match_mode}
 
 
 @app.get("/api/documents")

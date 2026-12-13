@@ -32,6 +32,8 @@ def rest(method, path, body=None):
 @pytest.fixture(autouse=True)
 def fresh_state():
     rest("POST", "/api/reset")
+    rest("POST", "/api/stats/clear")
+    rest("POST", "/api/settings", {"match_mode": "tolerant"})
 
 
 @pytest.mark.anyio
@@ -85,7 +87,8 @@ async def test_core_loop_read_propose_accept_and_see_it_on_the_website():
 
 
 @pytest.mark.anyio
-async def test_near_miss_is_refused_with_the_exact_text_to_retry():
+async def test_strict_mode_refuses_a_near_miss_with_the_exact_text_to_retry():
+    rest("POST", "/api/settings", {"match_mode": "strict"})
     async with Client(BASE + "/mcp") as client:
         result = await client.call_tool("propose_change", {
             "document_id": "lighthouse", "base_revision": 1,
@@ -97,10 +100,47 @@ async def test_near_miss_is_refused_with_the_exact_text_to_retry():
         exact = result.structured_content["candidates"][0]["exact_text"]
         retry = await client.call_tool("propose_change", {
             "document_id": "lighthouse", "base_revision": 1,
-            "edits": [{"old_text": exact, "new_text": exact.replace("You’re", "You are")}],
+            "edits": [{"old_text": exact, "new_text": exact.replace("You\u2019re", "You are")}],
             "rationale": "Expand the contraction.",
         })
         assert not retry.is_error
+
+
+@pytest.mark.anyio
+async def test_tolerant_mode_accepts_plain_quotes_and_keeps_the_documents_own():
+    async with Client(BASE + "/mcp") as client:
+        read = await client.call_tool("read_document", {"document_id": "lighthouse"})
+        before = read.structured_content["content"]
+        assert "curly quotation marks" in read.content[0].text  # the AI is told the document's style
+        made = await client.call_tool("propose_change", {
+            "document_id": "lighthouse", "base_revision": 1, "rationale": "Expand the contraction.",
+            "edits": [{"old_text": '"You\'re late," said a voice', "new_text": '"You are late," said a voice'}],
+        })
+        assert not made.is_error and "matched anyway" in made.content[0].text
+        stored = made.structured_content["proposal"]["edits"][0]
+        assert stored["match"] == "tolerant"
+        assert stored["old_text"] == "\u201cYou\u2019re late,\u201d said a voice"  # the document's own text is what is shown
+        status, outcome = rest("POST", f"/api/proposals/{made.structured_content['proposal']['id']}/decision", {"decision": "accept"})
+        assert status == 200
+        assert outcome["content"] == before.replace("You\u2019re late", "You are late")
+    status, snapshot = rest("GET", "/api/stats")
+    assert snapshot["patch_by_mode"]["tolerant"]["outcomes"] == {"matched_tolerant": 1}
+    assert snapshot["patch_by_mode"]["tolerant"]["miss_rate"] == 0
+
+
+@pytest.mark.anyio
+async def test_results_compare_the_two_modes():
+    edit = {"old_text": "paraffin and salt-and something", "new_text": "paraffin and salt, and something"}
+    args = {"document_id": "lighthouse", "base_revision": 1, "rationale": "Comma.", "edits": [edit]}
+    async with Client(BASE + "/mcp") as client:
+        rest("POST", "/api/settings", {"match_mode": "strict"})
+        assert (await client.call_tool("propose_change", args)).is_error
+        rest("POST", "/api/settings", {"match_mode": "tolerant"})
+        assert not (await client.call_tool("propose_change", args)).is_error
+    status, snapshot = rest("GET", "/api/stats")
+    assert snapshot["patch_by_mode"]["strict"]["miss_rate"] == 1
+    assert snapshot["patch_by_mode"]["tolerant"]["miss_rate"] == 0
+    assert rest("GET", "/api/config")[1]["match_mode"] == "tolerant"
 
 
 @pytest.mark.anyio

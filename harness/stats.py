@@ -108,12 +108,24 @@ class Stats:
                     "server_ms_p95": _percentile(ms, 95),
                 }
             )
-        total = sum(outcomes.values())
-        misses = total - outcomes.get("matched", 0)
+        # Outcomes are recorded as "<mode>/<outcome>". A miss is anything that was refused.
+        by_mode: dict[str, dict[str, Any]] = {}
+        for key, count in outcomes.items():
+            mode, _, outcome = key.rpartition("/")
+            row = by_mode.setdefault(mode or "strict", {"outcomes": {}, "total": 0, "misses": 0})
+            row["outcomes"][outcome] = row["outcomes"].get(outcome, 0) + count
+            row["total"] += count
+            if outcome not in {"matched", "matched_tolerant"}:
+                row["misses"] += count
+        for row in by_mode.values():
+            row["miss_rate"] = round(row["misses"] / row["total"], 3) if row["total"] else None
+        total = sum(row["total"] for row in by_mode.values())
+        misses = sum(row["misses"] for row in by_mode.values())
         return {
             "since": self._started,
             "tool_summary": tool_rows,
             "patch_outcomes": outcomes,
+            "patch_by_mode": by_mode,
             "patch_miss_rate": round(misses / total, 3) if total else None,
             "client_reports": [e for e in events if e["kind"] == "client_report"][-60:],
             "recent_events": events[-150:],

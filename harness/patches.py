@@ -1,10 +1,21 @@
 """Exact-text edits.
 
-The AI names the exact text it wants to change and the replacement. The server
-finds the position, refuses anything ambiguous, and never applies a fuzzy match.
-When the quoted text is not found, the server looks for a near miss (curly
-quotes, non-breaking spaces, dashes, accents) and reports the exact text as it
-stands in the document, so the AI can retry. The near miss is a diagnostic only.
+The AI names the text it wants to change and the replacement. The server finds
+the position and refuses anything ambiguous.
+
+Two matching modes:
+
+* strict: the quoted text must match the document character for character.
+* tolerant: if there is no exact match, the server looks for the passage while
+  treating a short, fixed list of things as equivalent: quote styles, dash
+  types, kinds of space (including line wraps), an ellipsis character versus
+  three dots, and accents written as one character or two. It must match in
+  exactly one place. The server then applies only what the AI changed: the
+  unchanged start and end of the passage are kept exactly as the document has
+  them, and only the changed middle is taken from the AI's text.
+
+In both modes a passage that cannot be matched is refused, and the refusal
+carries the exact text as it stands in the document so the AI can retry.
 """
 
 from __future__ import annotations
@@ -18,11 +29,11 @@ CONTEXT_CHARS = 40
 MAX_EXCERPTS = 5
 
 _PUNCT_MAP = {
-    "‘": "'", "’": "'", "‚": "'", "‛": "'", "′": "'",
-    "“": '"', "”": '"', "„": '"', "‟": '"', "″": '"',
-    "‐": "-", "‑": "-", "‒": "-", "–": "-", "—": "-",
-    "―": "-", "−": "-",
-    "…": "...",
+    "\u2018": "'", "\u2019": "'", "\u201a": "'", "\u201b": "'", "\u2032": "'",
+    "\u201c": '"', "\u201d": '"', "\u201e": '"', "\u201f": '"', "\u2033": '"',
+    "\u2010": "-", "\u2011": "-", "\u2012": "-", "\u2013": "-", "\u2014": "-",
+    "\u2015": "-", "\u2212": "-",
+    "\u2026": "...",
 }
 
 
@@ -49,6 +60,8 @@ class ResolvedEdit:
     reason: str
     start_utf16: int  # the same positions counted the way a browser counts them
     end_utf16: int
+    match: str = "exact"  # "exact", or "tolerant" when found through the equivalences above
+    quoted_text: str = ""  # for a tolerant match, the text the AI actually sent
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -176,7 +189,100 @@ def _closest_line(content: str, old_text: str) -> dict[str, Any] | None:
     return None
 
 
-def resolve_edits(content: str, edits: list[dict[str, Any]]) -> list[ResolvedEdit]:
+def _common_prefix(a: str, b: str) -> int:
+    n = 0
+    limit = min(len(a), len(b))
+    while n < limit and a[n] == b[n]:
+        n += 1
+    return n
+
+
+def _tolerant_match(content: str, old_text: str, new_text: str) -> dict[str, Any] | None:
+    """Find old_text under the listed equivalences and work out the edit to make
+    on the document's own text. Returns None when there is no such match."""
+    folded_content, origin_c = _fold(content)
+    folded_old, origin_a = _fold(old_text)
+    if not folded_old.strip():
+        return None
+    hits = _find_all(folded_content, folded_old)
+    if not hits:
+        return None
+    n = len(folded_old)
+
+    def span(hit: int) -> tuple[int, int]:
+        start = origin_c[hit]
+        end = origin_c[hit + n - 1] + 1
+        while end < len(content) and unicodedata.category(content[end]) == "Mn":
+            end += 1  # keep an accent with its letter
+        return start, end
+
+    if len(hits) > 1:
+        return {"ambiguous": [span(h) for h in hits]}
+    hit = hits[0]
+    span_start, span_end = span(hit)
+
+    # Points where the AI's text and the document's text line up cleanly, as
+    # (index in old_text, index in the document). A new point starts wherever
+    # both sides move on to a new character, so a point never falls inside an
+    # ellipsis, a run of spaces or a letter with its accent.
+    points: list[tuple[int, int]] = [(0, span_start)]
+    for k in range(1, n):
+        if origin_a[k] != origin_a[k - 1] and origin_c[hit + k] != origin_c[hit + k - 1]:
+            points.append((origin_a[k], origin_c[hit + k]))
+    points.append((len(old_text), span_end))
+
+    # What the AI changed is the middle left after removing the start and end
+    # that old_text and new_text share. Keep the document's own characters for
+    # that start and end; take only the middle from the AI.
+    prefix = _common_prefix(old_text, new_text)
+    suffix = _common_prefix(old_text[prefix:][::-1], new_text[prefix:][::-1])
+    keep_until = max(i for i, (a, _) in enumerate(points) if a <= prefix)
+    keep_from = min(i for i, (a, _) in enumerate(points) if a >= len(old_text) - suffix)
+    keep_from = max(keep_from, keep_until)
+    a_until, c_until = points[keep_until]
+    a_from, c_from = points[keep_from]
+    middle = new_text[a_until : len(new_text) - (len(old_text) - a_from)]
+    exact_old = content[span_start:span_end]
+    exact_new = content[span_start:c_until] + middle + content[c_from:span_end]
+    return {"start": span_start, "end": span_end, "old_text": exact_old, "new_text": exact_new}
+
+
+def describe_style(content: str) -> dict[str, str]:
+    """Which quote and dash style a document uses, so the AI can write new text to match."""
+    curly = sum(content.count(ch) for ch in "\u2018\u2019\u201c\u201d")
+    straight = content.count('"') + content.count("'")
+    if curly and not straight:
+        quotes = "curly"
+    elif straight and not curly:
+        quotes = "straight"
+    elif curly and straight:
+        quotes = "mixed"
+    else:
+        quotes = "none yet"
+    if "\u2014" in content:
+        dashes = "a long dash (\u2014)"
+    elif "\u2013" in content:
+        dashes = "a short dash (\u2013)"
+    elif " -- " in content or " - " in content:
+        dashes = "hyphens"
+    else:
+        dashes = "none yet"
+    return {"quotes": quotes, "dashes": dashes}
+
+
+def style_note(content: str) -> str:
+    style = describe_style(content)
+    parts = []
+    if style["quotes"] in {"curly", "straight"}:
+        parts.append(f"{style['quotes']} quotation marks and apostrophes")
+    if style["dashes"] != "none yet":
+        parts.append(f"{style['dashes']} for dashes")
+    if not parts:
+        return ""
+    return "Style: this document uses " + ", and ".join(parts) + ". Write new text the same way."
+
+
+def resolve_edits(content: str, edits: list[dict[str, Any]], mode: str = "strict") -> list[ResolvedEdit]:
     """Find every edit's position. All edits must resolve, or none do."""
     if not edits:
         raise PatchError("no_edits", "Send at least one edit.")
@@ -223,6 +329,41 @@ def resolve_edits(content: str, edits: list[dict[str, Any]]) -> list[ResolvedEdi
                     "matches": [_excerpt(content, h, h + len(old_text)) for h in hits[:MAX_EXCERPTS]],
                 },
             )
+        if mode == "tolerant":
+            found = _tolerant_match(content, old_text, new_text)
+            if found and "ambiguous" in found:
+                spans = found["ambiguous"]
+                raise PatchError(
+                    "ambiguous_old_text",
+                    f"old_text matches {len(spans)} places. Quote more of the surrounding text so it is unique.",
+                    {
+                        "edit": index,
+                        "occurrences": len(spans),
+                        "matches": [_excerpt(content, a, b) for a, b in spans[:MAX_EXCERPTS]],
+                    },
+                )
+            if found:
+                if found["old_text"] == found["new_text"]:
+                    raise PatchError(
+                        "no_change",
+                        "The document already reads that way once differences in quotes, dashes and spacing are set aside.",
+                        {"edit": index, "exact_text": found["old_text"]},
+                    )
+                resolved.append(
+                    ResolvedEdit(
+                        index=index,
+                        start=found["start"],
+                        end=found["end"],
+                        old_text=found["old_text"],
+                        new_text=found["new_text"],
+                        reason=reason,
+                        start_utf16=utf16_offset(content, found["start"]),
+                        end_utf16=utf16_offset(content, found["end"]),
+                        match="tolerant",
+                        quoted_text=old_text,
+                    )
+                )
+                continue
         details: dict[str, Any] = {"edit": index}
         near = _near_miss(content, old_text)
         if near:
