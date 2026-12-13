@@ -292,7 +292,7 @@ Document text is stored in PostgreSQL, for atomic writes and indexing. No object
 
 1. The client sends the version it started from.
 2. In one transaction the server checks ownership, the current version and, for edits, the exact text being replaced.
-3. On a mismatch it returns a conflict with the current version and the relevant text. Nothing is saved.
+3. On a mismatch for typed text, the server combines the two sets of changes if no paragraph was changed by both, and says so. Otherwise it returns a conflict with the current version and the relevant text, and nothing is saved.
 4. Edits that do not overlap are applied from the end of the document backwards.
 5. The server recognises a repeated request by a key it derives from the document, its version and the content, so a retry cannot create a duplicate.
 
@@ -312,7 +312,7 @@ The server counts text positions in one unit and converts to the browser's unit 
 ### Draft safety
 
 - As the author types, the website keeps unsaved text on the device.
-- On return or reconnection it sends the text. If the server copy has changed, the conflict screen shows both versions.
+- On return or reconnection it sends the text. If the server copy has changed in other paragraphs, both sets of changes are kept. If it changed in the same paragraph, the conflict screen shows both versions.
 - Local text is cleared once the save succeeds.
 - The author always sees one of: saved, saving, unsaved, offline or changed elsewhere.
 - Working for long periods with no connection is out of scope.
@@ -326,7 +326,7 @@ Clients learn of changes by polling a light change summary, not through a collab
 - Every write path updates it inside its own transaction: website, MCP tools and background jobs.
 - A client refreshes on opening or focusing the editor, after its own changes, and every 3 to 5 seconds while visible. The interval is configurable and slows when idle. Clients back off when hidden, offline or failing.
 - **Clean buffer:** the new version loads, cursor and scroll are kept where possible, and AI changes are highlighted.
-- **Unsaved text:** it is never overwritten and never saved over the newer version. The author sees a conflict and can compare, keep their text or take the other version.
+- **Unsaved text:** it is never overwritten. If the newer version changed other paragraphs, the two are combined, the author is told, and she can still keep either side alone. A paragraph is never mixed: each comes whole from one side. If both changed the same paragraph, the author sees a conflict and can compare, keep their text or take the other version.
 - Proposals and playtest completion are stored independently of whichever file is open, so badges and lists update across tabs and devices. Unread state is stored per author.
 - An expired cursor triggers a full metadata refresh.
 - No WebSockets and no CRDT in the first release. Server-sent events are added only if measurements justify them.
@@ -801,7 +801,7 @@ This matrix lives in the repository, mapped to test files, package ownership and
 | EDIT-01 | Markdown is authoritative and formatting is preserved exactly | Import, edit and export round trip; untouched bytes | 2, 3 |
 | EDIT-02 | Every AI change is visible, attributable and reversible | Applied change display, unread markers, undo test | 4, 5 |
 | EDIT-03 | Dependent multi-file changes are atomic | A failure injected after the first edit commits nothing | 2, 4 |
-| EDIT-04 | Stale changes and concurrent saves cannot overwrite newer work | Stale-version and unsaved-text conflict tests | 2, 3, 4 |
+| EDIT-04 | Stale changes and concurrent saves cannot overwrite newer work | Stale-version, combining and unsaved-text conflict tests | 2, 3, 4 |
 | EDIT-05 | Tolerant find, exact apply; ambiguity refused; the AI calculates no positions | Matching fixtures; a check that text outside a change is never altered | 4 |
 | EDIT-06 | Only the author applies a change | No apply tool is visible to the AI; an attempt to apply without the author fails | 4, 5 |
 | EDIT-07 | File and heading navigators | Nested-heading and code-fence fixtures; phone navigation | 3 |

@@ -277,6 +277,7 @@ async function statsPage() {
       ["Home Screen install", r.home_screen_install === undefined ? "" : r.home_screen_install ? "yes" : "no"],
       ["Saves", s.saves ? `${s.saves}, median ${s.save_ms_median} ms, slowest ${s.save_ms_max} ms, failures ${s.save_failures}` : ""],
       ["Refreshes", s.polls ? `${s.polls}, median ${s.poll_ms_median} ms, slowest ${s.poll_ms_max} ms, failures ${s.poll_failures}` : ""],
+      ["Edits combined / conflicts shown", s.merges || s.conflicts ? `${s.merges || 0} / ${s.conflicts || 0}` : ""],
       ["Minutes open", s.minutes_open],
       ["Other", [r.fullscreen_request && `full screen: ${r.fullscreen_request}`, r.update_model_context && `share selection: ${r.update_model_context}`, r.send_message && `send message: ${r.send_message}`, r.open_link && `open link: ${r.open_link}`, r.decided_here && `decided: ${r.decided_here}`].filter(Boolean).join("; ")],
       ["Browser", r.user_agent],

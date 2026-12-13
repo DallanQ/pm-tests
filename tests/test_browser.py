@@ -133,6 +133,90 @@ async def test_unsaved_text_is_never_overwritten_when_the_document_changes_elsew
     assert len(rest("GET", "/api/documents/lighthouse/history")["history"]) == 3  # their version is still in history
 
 
+def edit_first_line_elsewhere(note):
+    """Another device changes the document's first paragraph and saves."""
+    current = rest("GET", "/api/documents/lighthouse")
+    first, rest_of_it = current["content"].split("\n", 1)
+    theirs = first + " " + note + "\n" + rest_of_it
+    rest("PUT", "/api/documents/lighthouse", {"base_revision": current["revision"], "content": theirs})
+    return theirs
+
+
+@pytest.mark.anyio
+async def test_edits_in_different_paragraphs_are_combined_and_either_side_can_be_kept_alone(phone):
+    page = await phone.new_page()
+    await page.goto(BASE + DOC)
+    await status_is(page, "saved")
+    await phone.set_offline(True)
+    await type_at_end(page, "\n\nTyped on the phone with no connection.")
+    await status_is(page, "offline")
+    theirs = edit_first_line_elsewhere("(edited on the laptop)")
+    await phone.set_offline(False)
+    await page.wait_for_selector(".banner.combined", timeout=40000)
+    await status_is(page, "saved")
+    assert "different paragraph" in await page.inner_text(".banner.combined")
+    saved = rest("GET", "/api/documents/lighthouse")["content"]
+    shown = await page.inner_text(".cm-content")
+    for text in (saved, shown):
+        assert "(edited on the laptop)" in text and "Typed on the phone with no connection." in text
+    assert await page.evaluate("localStorage.getItem('draft:lighthouse')") is None
+    # Nothing was dropped to make room: every other line is as the laptop left it.
+    assert saved.startswith(theirs.rstrip("\n"))
+    await page.click("text=Keep only the other version")
+    await status_is(page, "saved")
+    assert rest("GET", "/api/documents/lighthouse")["content"] == theirs
+    assert await page.locator(".banner.combined").count() == 0
+
+
+@pytest.mark.anyio
+async def test_text_restored_after_the_page_was_thrown_away_is_combined_with_a_change_elsewhere(phone):
+    page = await phone.new_page()
+    await page.goto(BASE + DOC)
+    await status_is(page, "saved")
+    await phone.set_offline(True)
+    await type_at_end(page, "\n\nTyped before the page was thrown away.")
+    await status_is(page, "offline")
+    await page.close()
+    edit_first_line_elsewhere("(edited on the laptop)")
+    await phone.set_offline(False)
+    page = await phone.new_page()
+    await page.goto(BASE + DOC)
+    await page.wait_for_selector(".banner.combined", timeout=20000)
+    await status_is(page, "saved")
+    saved = rest("GET", "/api/documents/lighthouse")["content"]
+    assert "(edited on the laptop)" in saved and "Typed before the page was thrown away." in saved
+    await page.click("text=Keep only my text")
+    await status_is(page, "saved")
+    saved = rest("GET", "/api/documents/lighthouse")["content"]
+    assert "(edited on the laptop)" not in saved and "Typed before the page was thrown away." in saved
+
+
+@pytest.mark.anyio
+async def test_typing_that_continues_while_edits_are_being_combined_is_kept(phone):
+    page = await phone.new_page()
+    await page.goto(BASE + DOC)
+    await status_is(page, "saved")
+    await phone.set_offline(True)
+    await type_at_end(page, "\n\nA sentence begun offline")
+    await status_is(page, "offline")
+    edit_first_line_elsewhere("(edited on the laptop)")
+    # Hold the save back so that more is typed while it is on its way.
+    async def slow(route):
+        if route.request.method == "PUT":
+            await page.wait_for_timeout(1500)
+        await route.continue_()
+    await page.route("**/api/documents/lighthouse", slow)
+    await phone.set_offline(False)
+    async with page.expect_request(lambda r: r.method == "PUT"):
+        pass
+    await page.keyboard.type(" and finished while it was being saved.")
+    await page.wait_for_selector(".banner.combined", timeout=40000)
+    await status_is(page, "saved", timeout=20000)
+    saved = rest("GET", "/api/documents/lighthouse")["content"]
+    assert "(edited on the laptop)" in saved
+    assert "A sentence begun offline and finished while it was being saved." in saved
+
+
 @pytest.mark.anyio
 async def test_clean_editor_picks_up_a_change_made_elsewhere(phone):
     page = await phone.new_page()

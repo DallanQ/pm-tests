@@ -15,10 +15,12 @@ import threading
 import time
 from typing import Any
 
+from .merge import merge_text
 from .patches import PatchError, ResolvedEdit, apply_edits, resolve_edits
 from .samples import seed_documents
 
 MAX_HISTORY = 50
+KEEP_TEXT = 20  # versions whose text is kept, so edits made against them can be combined
 
 
 class StoreError(Exception):
@@ -60,6 +62,11 @@ class Store:
             return False
         self._documents = saved.get("documents", {})
         self._proposals = saved.get("proposals", {})
+        # State saved before versions kept their text: the newest version's text is the document's.
+        for doc in self._documents.values():
+            newest = doc["history"][-1] if doc.get("history") else None
+            if newest and newest["revision"] == doc["revision"]:
+                newest.setdefault("content", doc["content"])
         if saved.get("match_mode") in {"tolerant", "strict"}:
             self._match_mode = saved["match_mode"]
         return bool(self._documents)
@@ -101,7 +108,14 @@ class Store:
                     "updated_at": _now(),
                     "updated_by": "seed",
                     "history": [
-                        {"revision": 1, "at": _now(), "by": "seed", "hash": _hash(doc["content"]), "note": "sample text"}
+                        {
+                            "revision": 1,
+                            "at": _now(),
+                            "by": "seed",
+                            "hash": _hash(doc["content"]),
+                            "note": "sample text",
+                            "content": doc["content"],
+                        }
                     ],
                 }
             self._save()
@@ -154,7 +168,7 @@ class Store:
 
     def history(self, document_id: str) -> list[dict[str, Any]]:
         with self._lock:
-            return list(self._doc(document_id)["history"])
+            return [{k: v for k, v in entry.items() if k != "content"} for entry in self._doc(document_id)["history"]]
 
     def _write(self, doc: dict[str, Any], content: str, actor: str, note: str) -> None:
         doc["content"] = content
@@ -162,17 +176,54 @@ class Store:
         doc["updated_at"] = _now()
         doc["updated_by"] = actor
         doc["history"].append(
-            {"revision": doc["revision"], "at": doc["updated_at"], "by": actor, "hash": _hash(content), "note": note}
+            {
+                "revision": doc["revision"],
+                "at": doc["updated_at"],
+                "by": actor,
+                "hash": _hash(content),
+                "note": note,
+                "content": content,
+            }
         )
         del doc["history"][:-MAX_HISTORY]
+        for entry in doc["history"][:-KEEP_TEXT]:
+            entry.pop("content", None)
+
+    @staticmethod
+    def _content_at(doc: dict[str, Any], revision: int) -> str | None:
+        """The text of an earlier version, while it is still kept."""
+        for entry in doc["history"]:
+            if entry["revision"] == revision:
+                return entry.get("content")
+        return None
 
     def save_document(self, document_id: str, base_revision: int, content: str, actor: str) -> dict[str, Any]:
-        """Save typed text. Refuses if someone else saved since `base_revision`."""
+        """Save typed text.
+
+        If the document was changed since `base_revision`, the two sets of changes are combined when
+        no paragraph was changed by both (see merge.py). Otherwise nothing is saved and the caller is
+        given the current text, so the editor can show both versions.
+        """
         with self._lock:
             doc = self._doc(document_id)
             if content == doc["content"]:
                 return {"revision": doc["revision"], "saved": False, "unchanged": True}
             if base_revision != doc["revision"]:
+                base = self._content_at(doc, base_revision)
+                merged = merge_text(base, content, doc["content"]) if base is not None else None
+                if merged is not None:
+                    other = {"other_content": doc["content"], "other_by": doc["updated_by"]}
+                    if merged != doc["content"]:
+                        self._write(doc, merged, actor, "typed, combined with a change made elsewhere")
+                        self._save()
+                    return {
+                        "revision": doc["revision"],
+                        "saved": True,
+                        "unchanged": False,
+                        "merged": True,
+                        "content": merged,
+                        **other,
+                    }
                 raise StoreError(
                     "revision_conflict",
                     "The document changed since this copy was loaded. Nothing was saved.",

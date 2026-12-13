@@ -58,9 +58,15 @@ On each phone, with Chapter 1 open:
 
 **Pass:** a notice says the text was restored, the sentence is there, and the status reaches **Saved**.
 
-4. Conflict case: repeat step 1, and before going back online, edit the same document from a laptop. Go back online on the phone.
+4. Two devices, different paragraphs: repeat step 1, typing at the end of the chapter. Before going back online, change the chapter's first paragraph from a laptop. Go back online on the phone.
 
-**Pass:** the phone says the document changed elsewhere, still shows your sentence, and offers both versions. Nothing is overwritten until you choose.
+**Pass:** the phone says the document was also changed elsewhere and that both changes were kept. Your sentence and the laptop's change are both there, on both devices. **Keep only my text** and **Keep only the other version** each leave just that side.
+
+5. Two devices, same paragraph: do the same, but change the same paragraph on both.
+
+**Pass:** the phone says the document changed in the same place as your unsaved text, still shows your sentence, and offers both versions. Nothing is overwritten until you choose.
+
+**Record:** the **Edits combined / conflicts shown** line on `/stats`, and whether either screen was unclear.
 
 ### A4. Embedded editor on web and desktop
 

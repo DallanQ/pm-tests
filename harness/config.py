@@ -21,7 +21,7 @@ class Settings:
     data_dir: str = "data"
     poll_seconds: float = 4.0
     match_mode: str = "tolerant"  # "tolerant" or "strict"; can be switched on the results page
-    version: str = "0.1.0"
+    version: str = "0.2.0"
     extra_allowed_hosts: tuple[str, ...] = field(default_factory=tuple)
 
     @property

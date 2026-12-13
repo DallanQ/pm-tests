@@ -4,7 +4,7 @@
 
 Dec 12, 2026 · Dallan Quass
 
-Sixteen design decisions for Author Studio are settled and recorded here, with the probes that test what is still unknown. Revision 3 of the implementation plan applies the changes listed near the end.
+Seventeen design decisions for Author Studio are settled and recorded here, with the probes that test what is still unknown. Revision 3 of the implementation plan applies the changes listed near the end.
 
 Revision 3 is written: [Author Studio implementation plan, revision 3](https://claude.ai/artifact/3FN79u8bDJbN68eMeN6YBQ).
 
@@ -22,7 +22,7 @@ Seven standing rules apply to every decision below.
 
 ## Decisions
 
-All sixteen were settled by the product owner on 12 December 2026.
+All seventeen were settled by the product owner on 12 December 2026.
 
 ### 1. Parity between hosts
 
@@ -168,6 +168,17 @@ Four smaller points are settled as follows.
 - **Tools:** at most about 15 visible to the AI, in two groups, writing and playtesting. Editor-only tools stay hidden. The list is trimmed if tests show the AI picking the wrong tool.
 - **AI editing tests:** three layers. Automated tests with no AI run in every build. Scripted AI runs are used wherever a chat app supports scripting. Otherwise a manual checklist is used, with the server recording outcomes.
 
+### 17. Two devices, one document
+
+When the author's unsaved text meets a change made elsewhere, the two are combined if they are in different paragraphs. Settled on 12 December 2026, after the first phone probe.
+
+- The server compares paragraphs against the version the unsaved text was typed on. If no paragraph was changed by both sides, both sets of changes are saved and the editor says so.
+- The author can still keep either side alone.
+- If both changed the same paragraph, or the changes touch, nothing is combined or saved. The editor shows both versions and she chooses, as before.
+- A paragraph is never mixed: each comes whole from one side.
+- Rejected: treating any change elsewhere as a conflict. It is simpler, but shows an alarming screen when the two edits have nothing to do with each other.
+- Built in the probe harness, with tests, so the two-device step of probe A8 shows both cases.
+
 ### Related choices
 
 - A Claude Desktop bundle for self-hosters comes after the core release.
@@ -250,6 +261,22 @@ Two measurements have no pass mark:
 - **Host limits.** Claude documents about 150,000 characters per tool result and 240 seconds per call. ChatGPT's limits are still to measure. Chunked reads are sized to the smaller limit.
 - **Exact-text matching on prose.** The share of edits refused on a prose sample with curly quotes and non-breaking spaces, in strict and in tolerant mode, on both hosts. It confirms or reverses decision 11.
 
+## Probe results
+
+Results are added here as each probe runs. The harness is deployed at `https://pm-tests.fly.dev`.
+
+| Probe | Surface | Result | Evidence |
+| --- | --- | --- | --- |
+| A7. Phone writing | iPhone, Chrome | Pass, 12 December 2026 | Scrolling, typing a paragraph, autocorrect, copy and paste, and switching apps all worked. 16 saves, median 877 ms, slowest 1,034 ms, none failed |
+| A7. Phone writing | iPhone, Home Screen (added from Safari) | Pass, 12 December 2026 | The same steps all worked. 11 saves, median 920 ms, slowest 1,192 ms, none failed |
+| A7. Phone writing | iPhone, Safari in the browser | Pass, 12 December 2026 | The owner used it at length and reports that it worked well. The recorded session shows 2 saves, none failed |
+| A7. Phone writing | Android, Chrome | Planned for 13 December 2026 |  |
+
+Two notes on the timings:
+
+- The server record visible in the results shows a save handled in about 1 ms, so nearly all of each save's time is the connection. These runs were on in-flight Wi-Fi, so the times overstate what a home connection will give. The owner decided not to repeat the test for timing alone; the harness records times on every later use.
+- One refresh in Chrome took 7.7 seconds and did not fail. The others were close to the median of about 0.9 seconds.
+
 ## Documentation checks
 
 Vendor documentation settles the points below. Two questions it does not answer are tested by probes A6 and A9. Everything here was checked on 12 December 2026.
@@ -294,7 +321,7 @@ Vendor documentation settles the points below. Two questions it does not answer 
 
 ## Spec changes for revision 3
 
-The sixteen decisions change fourteen sections of the implementation plan. Decision numbers are in brackets.
+The decisions change fourteen sections of the implementation plan. Decision numbers are in brackets.
 
 | Section | Change |
 | --- | --- |

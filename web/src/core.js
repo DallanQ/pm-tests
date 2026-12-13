@@ -10,6 +10,7 @@ import { markdown } from "@codemirror/lang-markdown";
 import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import { tags } from "@lezer/highlight";
 import { el, renderEdit, splitChange } from "./diff.js";
+import { mergeText } from "./merge.js";
 
 export class TransportError extends Error {
   constructor(code, message, data = {}) {
@@ -101,6 +102,7 @@ export function createStudio({ root, transport, documentId, options = {} }) {
     pollFailures: 0,
     pollMs: [],
     conflicts: 0,
+    merges: 0,
     startedAt: Date.now(),
     lastError: "",
   };
@@ -178,6 +180,7 @@ export function createStudio({ root, transport, documentId, options = {} }) {
       poll_ms_median: median(stats.pollMs),
       poll_ms_max: stats.pollMs.length ? Math.round(Math.max(...stats.pollMs)) : null,
       conflicts: stats.conflicts,
+      merges: stats.merges,
       minutes_open: Math.round((Date.now() - stats.startedAt) / 6000) / 10,
       last_error: stats.lastError,
     };
@@ -186,13 +189,21 @@ export function createStudio({ root, transport, documentId, options = {} }) {
   // ---- editor ---------------------------------------------------------
 
   function setEditorText(content) {
-    const head = Math.min(view.state.selection.main.head, content.length);
+    // Keep the author's place: by distance from the start if the text before the cursor is the
+    // same, else by distance from the end if the text after it is.
+    const old = text();
+    let head = view.state.selection.main.head;
+    if (!content.startsWith(old.slice(0, head)) && content.endsWith(old.slice(head))) head = content.length - (old.length - head);
+    head = Math.max(0, Math.min(head, content.length));
     view.dispatch({
       changes: { from: 0, to: view.state.doc.length, insert: content },
       selection: { anchor: head },
       userEvent: "remote",
     });
   }
+
+  // Saves from the website are all labelled "website", which tells the author nothing.
+  const changedBy = (by) => (by && by !== "website" ? "by " + by : "elsewhere");
 
   function adopt(revision, content) {
     state.revision = revision;
@@ -282,10 +293,31 @@ export function createStudio({ root, transport, documentId, options = {} }) {
       stats.saves++;
       stats.saveMs.push(performance.now() - started);
       state.retryMs = 0;
-      adopt(result.revision, content);
       clearBanner("offline");
+      if (result.merged) {
+        // The document had changed elsewhere, in other paragraphs, and the server kept both.
+        // If the author typed on meanwhile, carry that typing over to the combined text.
+        const local = text();
+        const shown = local === content ? result.content : mergeText(content, local, result.content);
+        if (shown === null) {
+          stats.conflicts++;
+          enterConflict(result.revision, result.content, result.other_by);
+          return;
+        }
+        stats.merges++;
+        adopt(result.revision, result.content);
+        if (shown !== local) setEditorText(shown);
+        noteCombined(content, result);
+        if (isDirty()) {
+          clearTimeout(saveTimer);
+          saveTimer = setTimeout(save, 50);
+        }
+      } else {
+        adopt(result.revision, content);
+      }
       setStatus(isDirty() ? "unsaved" : "saved");
       writeDraft();
+      refreshMarks();
     } catch (err) {
       if (err instanceof TransportError && err.code === "revision_conflict") {
         stats.conflicts++;
@@ -315,7 +347,7 @@ export function createStudio({ root, transport, documentId, options = {} }) {
     const preview = el("pre", { class: "other-version", hidden: true, text: serverContent });
     const node = showBanner(
       "conflict",
-      `This document was changed ${by ? "by " + by : "elsewhere"} while you had unsaved text. Nothing has been overwritten.`,
+      `This document was changed ${changedBy(by)}, in the same place as your unsaved text. Nothing has been overwritten.`,
       [
         ["Keep my text", () => resolveConflict("mine")],
         ["Use the other version", () => resolveConflict("theirs")],
@@ -323,6 +355,31 @@ export function createStudio({ root, transport, documentId, options = {} }) {
       ],
     );
     node.append(preview);
+  }
+
+  // After the server combined the author's text with a change made elsewhere: say so, and let the
+  // author take one side alone. `mine` is the text as it was sent.
+  function noteCombined(mine, result) {
+    const combined = result.content;
+    const only = (content) => () => {
+      clearBanner("combined");
+      if (text() !== combined) {
+        showBanner("info", "You have typed since then, so nothing was changed.", [], false);
+        return;
+      }
+      setEditorText(content);
+      setStatus("unsaved");
+      save();
+    };
+    showBanner(
+      "combined",
+      `This document was also changed ${changedBy(result.other_by)}, in a different paragraph. Both changes were kept.`,
+      [
+        ["OK", () => clearBanner("combined")],
+        ["Keep only my text", only(mine)],
+        ["Keep only the other version", only(result.other_content)],
+      ],
+    );
   }
 
   function resolveConflict(choice) {
@@ -364,10 +421,12 @@ export function createStudio({ root, transport, documentId, options = {} }) {
         if (!isDirty()) {
           adopt(result.revision, result.content);
           setEditorText(result.content);
-          showBanner("info", `Updated: changed ${result.updated_by ? "by " + result.updated_by : "elsewhere"}.`, [], false);
+          showBanner("info", `Updated: changed ${changedBy(result.updated_by)}.`, [], false);
         } else {
-          stats.conflicts++;
-          enterConflict(result.revision, result.content, result.updated_by);
+          // Unsaved text here and a change elsewhere: send the text as it stands. The server
+          // combines the two if they are in different paragraphs, or refuses and both are shown.
+          clearTimeout(saveTimer);
+          saveTimer = setTimeout(save, 0);
         }
       }
       setProposals(result.pending_proposals || []);
@@ -515,13 +574,12 @@ export function createStudio({ root, transport, documentId, options = {} }) {
     setStatus("saved");
     if (draft && typeof draft.content === "string" && draft.content !== doc.content) {
       setEditorText(draft.content);
-      if (draft.base_revision === doc.revision) {
-        setStatus("unsaved");
-        showBanner("info", "Restored text you typed on this device that had not been saved yet.", [], false);
-        saveTimer = setTimeout(save, 400);
-      } else {
-        enterConflict(doc.revision, doc.content, doc.updated_by);
-      }
+      // If the document has changed since this text was typed, send it against the version it was
+      // typed on. The server combines the two, or refuses and both versions are shown.
+      state.revision = draft.base_revision;
+      setStatus("unsaved");
+      showBanner("info", "Restored text you typed on this device that had not been saved yet.", [], false);
+      saveTimer = setTimeout(save, 400);
     } else if (opts.draftStore) {
       opts.draftStore.clear(documentId);
     }

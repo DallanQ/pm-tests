@@ -27,6 +27,15 @@ It follows the decisions in the decision log:
 - The AI quotes the text it wants changed. The server finds the position and refuses ambiguous or missing text. See "Matching quoted text" below.
 - The website and the chat apps call the same functions in `harness/store.py`.
 
+### Two devices, one document
+
+When a save arrives for a version that has since changed, the server compares paragraphs (`harness/merge.py`):
+
+- **Different paragraphs:** both sets of changes are kept, and the editor says so. The author can still keep either side alone.
+- **The same paragraph, or changes that touch:** nothing is combined or saved. The editor shows both versions and the author chooses.
+
+A paragraph is never mixed: each one comes whole from one side. The text of the last 20 versions is kept for this; an edit made against an older version is treated as a conflict.
+
 ### Matching quoted text
 
 An AI often quotes a passage with plain quotes, hyphens and spaces where the document has curly quotes, long dashes, non-breaking spaces or line wraps. The harness has two modes, switched on the `/stats` page:
@@ -141,6 +150,7 @@ pytest tests/test_embedded.py
 | `test_patches.py` | Matching quoted text in both modes: curly quotes, non-breaking spaces, dashes, line wraps, ellipses and accents; ambiguity; overlap; emoji. Includes a check over hundreds of passages that tolerant mode never alters text outside the change. |
 | `test_protocol.py` | The core loop over real HTTP: read, propose, accept, see it on the website. Stale revisions and conflicts. |
 | `test_auth.py` | Sign-in mode against a stand-in sign-in service: refusals, discovery, a valid token. |
+| `test_merge.py` | Combining edits made in different paragraphs: the rule, the store's use of it, and the editor's copy. |
 | `test_browser.py` | The website in a phone-sized browser: saving, proposals in place, text typed offline, conflicts. |
 | `test_embedded.py` | The embedded editor and review card inside a test host, over the real MCP Apps message protocol. |
 
