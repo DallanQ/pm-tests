@@ -136,8 +136,76 @@ For each candidate service:
 
 **Record per service:** Claude yes or no, ChatGPT yes or no, any manual steps needed, and the subject each showed.
 
-- **A2** uses managed services, for the hosted site. Aim for two that pass on both.
-- **A3** uses an open-source sign-in server you run yourself, for self-hosters. Start from a fresh install and count the steps.
+- **A2** uses managed services, for the hosted site: WorkOS AuthKit first, then Clerk. It passes if at least one connects both chat apps. Stytch is the reserve.
+- **A3** uses an open-source sign-in server you run yourself, for self-hosters: Keycloak. Start from a fresh install and count the steps.
+
+The setup notes below come from each service's documentation, read on 12 December 2026. None of them has been run against this harness yet, so expect to adjust a step or two, and write down what you changed.
+
+#### Settings for every service
+
+Change these under `[env]` in `fly.toml`, then run `fly deploy --ha=false`.
+
+| Setting | Value |
+| --- | --- |
+| `AUTH_MODE` | `oauth` |
+| `OAUTH_ISSUER` | The sign-in service's address, given per service below |
+| `OAUTH_AUDIENCE` | Leave empty for the first pass. For the second pass, set it to `PUBLIC_URL` plus `/mcp`, for example `https://pm-tests-probe.fly.dev/mcp` |
+| `OAUTH_SCOPES` | Empty, unless the service's notes say otherwise |
+
+Run each service in two passes:
+
+1. **First pass, audience not checked.** This shows whether sign-in works at all.
+2. **Second pass, audience checked.** Set `OAUTH_AUDIENCE`, redeploy, and reconnect. If the connection still works, the service issues tokens for this server alone, which the real system requires. If it stops working, record that.
+
+There are two ways a chat app can register itself with a sign-in service: a client metadata document (CIMD), which the current MCP specification prefers, and dynamic registration (DCR), which it keeps for compatibility. Switch on both where the service offers both. Claude uses CIMD only when the service's metadata advertises it and also lists `none` as a token endpoint sign-in method; otherwise it falls back to DCR.
+
+**Also record per service:** which registration method each chat app used, if the service's dashboard shows it, and how long after revoking access the AI was actually refused.
+
+#### WorkOS AuthKit (A2, first)
+
+1. Create a WorkOS account. The staging environment is enough for the probe.
+2. Note the AuthKit domain shown in the dashboard. It looks like `youthful-ginger-43.authkit.app`.
+3. Under **Connect → Configuration**, turn on **Client ID Metadata Document** and **Dynamic Client Registration**.
+4. Add a **Resource Indicator** equal to the harness's MCP address, `PUBLIC_URL` plus `/mcp`. Open its menu and choose **Set as default**, which covers a chat app that does not name the resource.
+5. Set `OAUTH_ISSUER` to `https://` plus the AuthKit domain.
+
+Notes:
+
+- Access tokens last five minutes by default, so the revoke step should take effect within about five minutes.
+- A custom domain is not needed. A free name of your choice in front of `authkit.app` is available in production. Pick the address before public release, because changing it later is likely to make every author reconnect.
+- WorkOS's guide: <https://workos.com/docs/authkit/mcp>
+
+#### Clerk (A2, second)
+
+1. Create a Clerk application. A development instance is enough for the probe.
+2. Open **OAuth applications**, then the **Settings** tab.
+3. Under **Client onboarding**, turn on **Publish CIMD support**, leave **Client admission** on *Any compatible CIMD client*, and turn on **Publish DCR support**.
+4. On the same tab, check that **Generate access tokens as JWTs** is on. The harness cannot check the other token format.
+5. Keep the Account Portal enabled. It provides the consent screen the chat apps need.
+6. Set `OAUTH_ISSUER` to the application's Frontend API URL, shown with its API keys. For a development instance it looks like `https://well-hagfish-71.clerk.accounts.dev`.
+
+Notes:
+
+- Clerk's documentation says a JWT access token stays valid for one day and cannot be revoked early. Expect the revoke step to keep working until the token expires, and record how long it took. Immediate revocation needs Clerk's other token format, which this harness does not support.
+- The documentation read so far does not say what audience Clerk puts in its tokens. The second pass answers that.
+- The free plan shows Clerk's branding on the sign-in page.
+- Clerk's guides: <https://clerk.com/docs/guides/configure/auth-strategies/oauth/client-id-metadata-documents> and <https://clerk.com/docs/guides/configure/auth-strategies/oauth/how-clerk-implements-oauth>
+
+#### Keycloak (A3)
+
+The chat apps must reach Keycloak over public HTTPS, so it needs its own public address: a second small Fly app, or a tunnel to a computer at home.
+
+1. Start a current Keycloak release with its public address set as the hostname and an administrator username and password. Follow Keycloak's container guide for the exact command.
+2. Create a realm, for example `authorstudio`, and a user with a password.
+3. Create a client scope named `mcp:tools`, of type **Optional**. Add an **Audience** mapper to it, with **Included Custom Audience** set to the harness's MCP address.
+4. Under the realm's client registration policies for anonymous access, add `mcp:tools` to **Allowed Client Scopes**. The **Trusted Hosts** policy is expected to refuse the chat apps, because they register from their own servers. Relax or remove it for the probe, and record that you had to.
+5. Set `OAUTH_ISSUER` to `https://<keycloak address>/realms/authorstudio` and `OAUTH_SCOPES` to `mcp:tools`.
+
+This route uses dynamic registration, which Keycloak supports without experimental features. If it passes, a second run can try the newer methods, which Keycloak marks experimental: start it with `--features=cimd,resource-indicators` and follow its guide.
+
+**Record for A3:** the number of manual steps from a fresh install to both chat apps connected, and which of them a self-host package could do in advance.
+
+- Keycloak's guide: <https://www.keycloak.org/securing-apps/mcp-authz-server>
 
 ## Group B
 

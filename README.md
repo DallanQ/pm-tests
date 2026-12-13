@@ -8,6 +8,7 @@ It holds three sample documents and nothing private. Do not put real writing in 
 
 - **Run sheet:** [RUNSHEET.md](RUNSHEET.md) says what to do for each probe and what to record.
 - **Results:** the `/stats` page of the running harness shows what the server saw.
+- **Plans:** [docs/implementation-plan-revision-3.md](docs/implementation-plan-revision-3.md) is the Author Studio implementation plan, and [docs/decision-log-and-probe-plan.md](docs/decision-log-and-probe-plan.md) records each decision and the probes. Both are exported copies; each file links to its living document.
 
 ## What is in it
 
