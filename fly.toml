@@ -1,47 +1,38 @@
-# Fly.io settings for the probe harness.
+# fly.toml app configuration file generated for pm-tests on 2026-12-13T03:56:56Z
 #
-# Three things must agree, or the deploy times out or links point at the wrong place:
-#   1. `app` below is the Fly app's own name. Launched from the Fly dashboard, Fly uses
-#      this file as it is only when the names match; otherwise it writes its own.
-#   2. PUBLIC_URL under [env] is https://<app>.fly.dev
-#   3. PORT under [env] and internal_port under [http_service] are the same number.
-#      8080 is the port the Fly dashboard assumes, so it is used here.
+# See https://docs.fly.io/reference/configuration for information about how to use this file.
+#
 
-app = "pm-tests"
-# The region the app and its disk were created in.
-primary_region = "iad"
+app = 'pm-tests'
+primary_region = 'sjc'
 
 [build]
-  dockerfile = "Dockerfile"
+  dockerfile = 'Dockerfile'
 
 [env]
-  PORT = "8080"
-  DATA_DIR = "/data"
-  PUBLIC_URL = "https://pm-tests.fly.dev"
-  AUTH_MODE = "none"
+  AUTH_MODE = 'none'
+  DATA_DIR = '/data'
+  PORT = '8080'
+  PUBLIC_URL = 'https://pm-tests.fly.dev'
+
+[[mounts]]
+  source = 'probe_data'
+  destination = '/data'
+  initial_size = '1GB'
 
 [http_service]
   internal_port = 8080
   force_https = true
-  # Kept running so the first call of a probe is not slowed by a cold start.
-  # Stop or delete the app when the probes are done.
-  auto_stop_machines = "off"
+  auto_stop_machines = 'off'
   auto_start_machines = true
   min_machines_running = 1
 
   [[http_service.checks]]
-    path = "/healthz"
-    interval = "30s"
-    timeout = "5s"
-    grace_period = "10s"
-
-# A small disk so documents and results survive a restart.
-# With a disk attached, run one machine only: the harness keeps its state on it.
-[[mounts]]
-  source = "probe_data"
-  destination = "/data"
-  initial_size = "1GB"
+    interval = '30s'
+    timeout = '5s'
+    grace_period = '10s'
+    path = '/healthz'
 
 [[vm]]
-  size = "shared-cpu-1x"
-  memory = "512mb"
+  size = 'shared-cpu-1x'
+  memory = '512mb'
