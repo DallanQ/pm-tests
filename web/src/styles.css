@@ -133,7 +133,8 @@ a { color: var(--accent); }
 
 /* ---- proposals ---- */
 .proposals:empty, .stats-line:empty { display: none; }
-.proposals { border-top: 1px solid var(--line); background: var(--bg-soft); max-height: 45vh; max-height: 45dvh; overflow: auto; padding: 8px 12px; }
+/* Never squeezed by the editor above it: the panel keeps its own height, up to 45% of the view. */
+.proposals { flex: 0 0 auto; border-top: 3px solid #2f7d4a; background: var(--bg-soft); max-height: 45vh; max-height: 45dvh; overflow: auto; padding: 8px 12px; }
 .proposals-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
 .proposal { background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; margin-bottom: 8px; }
 .rationale { margin: 0 0 6px; font-weight: 600; }
