@@ -145,10 +145,10 @@ function renderDetails() {
     ["Open link", observed.open_link],
   ];
   detailsBox.replaceChildren(
-    el("table", {}, ...rows.map(([k, v]) => el("tr", {}, el("td", { text: k }), el("td", {}, v)))),
     el(
       "div",
       { class: "row" },
+      el("button", { type: "button", text: "Close", onclick: () => { detailsBox.hidden = true; } }),
       el("button", { type: "button", text: "Send report to the server", onclick: () => { report({ manual: true }); } }),
       el(
         "label",
@@ -165,6 +165,7 @@ function renderDetails() {
         " Keep refreshing at the full rate (for the 30-minute test)",
       ),
     ),
+    el("table", {}, ...rows.map(([k, v]) => el("tr", {}, el("td", { text: k }), el("td", {}, v)))),
   );
 }
 

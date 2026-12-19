@@ -132,6 +132,10 @@ async def test_editor_still_works_when_the_host_drops_hidden_data(host):
     await status_is(frame, "saved")
     await frame.get_by_text("Probe details").click()
     await frame.get_by_text("reached, no valid hidden token").wait_for()
+    # The details float over the editor; the controls come first so they are always in view.
+    assert await frame.get_by_text("Send report to the server").is_visible()
+    assert await frame.get_by_text("Keep refreshing at the full rate").is_visible()
+    await frame.get_by_role("button", name="Close").click()
     await frame.locator(".cm-content").click()
     await host.keyboard.press("Control+End")
     await host.keyboard.type("\nStill saved.")
